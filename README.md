@@ -1,106 +1,179 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="id">
 <head>
-  <meta charset="UTF-8">
-  <title>Aplikasi Prediksi Angka</title>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Aplikasi Prediksi Angka Offline</title>
+  <style>
+    body{font-family:Arial, sans-serif;margin:18px;background:#f7f8fb;color:#111}
+    .card{background:#fff;border-radius:12px;padding:18px;box-shadow:0 4px 12px rgba(0,0,0,0.08);max-width:900px;margin:0 auto}
+    h1{font-size:20px;margin:0 0 8px}
+    label{display:block;margin-top:12px;font-weight:600}
+    textarea,input{width:100%;padding:10px;border-radius:8px;border:1px solid #ccc;box-sizing:border-box;margin-top:6px}
+    .row{display:flex;gap:10px;flex-wrap:wrap}
+    .col{flex:1;min-width:160px}
+    button{margin-top:12px;padding:10px 14px;border-radius:8px;border:0;background:#444;color:#fff;font-weight:600;cursor:pointer}
+    .result-list{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+    .chip{background:#eee;padding:8px 12px;border-radius:999px;font-weight:700}
+    .footer{margin-top:14px;font-size:13px;color:#555}
+  </style>
 </head>
 <body>
-  <h2>Aplikasi Prediksi Angka</h2>
+  <div class="card">
+    <h1>Aplikasi Prediksi Angka (Offline)</h1>
+    <label>Data historis (pisahkan dengan koma atau newline)</label>
+    <textarea id="history" rows="4" placeholder="Contoh: 4006, 4012, 3998"></textarea>
 
-  <label>Masukkan histori angka (pisahkan dengan koma atau spasi):</label><br>
-  <textarea id="historyInput" rows="4" cols="40"></textarea><br><br>
+    <div class="row">
+      <div class="col">
+        <label>Jumlah digit output</label>
+        <input id="digits" type="number" min="1" max="6" value="4" />
+      </div>
+      <div class="col">
+        <label>Jumlah hasil acak</label>
+        <input id="count" type="number" min="1" max="500" value="10" />
+      </div>
+    </div>
 
-  <label>Jumlah prediksi:</label>
-  <input type="number" id="jumlahPrediksi" value="20" min="1" max="1000"><br><br>
+    <div class="row">
+      <button id="btnNoDup">Prediksi Tanpa Kembar</button>
+      <button id="btnWithDup">Prediksi Dengan Kembar</button>
+      <button id="btnAll">Prediksi Gabungan</button>
+      <button id="btnTop">Top Prediksi (Histori)</button>
+    </div>
 
-  <button onclick="generatePrediksi('tanpaKembar')">Prediksi Tanpa Kembar</button>
-  <button onclick="generatePrediksi('denganKembar')">Prediksi Dengan Kembar</button>
-  <button onclick="generatePrediksi('gabungan')">Prediksi Gabungan</button>
+    <label>Hasil</label>
+    <div id="result" class="result-list"></div>
 
-  <h3>Hasil Prediksi:</h3>
-  <pre id="hasil"></pre>
+    <div class="footer">
+      Catatan: "Top Prediksi (Histori)" menampilkan angka-angka valid berdasarkan seluruh histori,
+      dengan jumlah maksimal: 1000 (4 digit), 100 (3 digit), 10 (2 digit).
+    </div>
+  </div>
 
-<script>
-function digitalRoot(n) {
-  while (n > 9) n = n.toString().split('').reduce((a,b)=>a+ +b,0);
-  return n;
-}
+  <script>
+    function parseHistory(text){
+      if(!text) return [];
+      return text.split(/[,\n]+/).map(s=>s.trim()).filter(Boolean).map(n=>parseInt(n,10)).filter(x=>!isNaN(x));
+    }
+    function padNumber(n,digits){return n.toString().padStart(digits,'0');}
+    function unique(arr){return [...new Set(arr)];}
+    function getDigits(num,digits){return padNumber(num,digits).split('').map(x=>parseInt(x,10));}
 
-function getKelompok(num) {
-  return ((num - 1) % 12) + 1;
-}
+    function hasDuplicateDigits(num,digits){
+      const ds=getDigits(num,digits);
+      return new Set(ds).size !== ds.length;
+    }
+    function digitalRoot(n){
+      while(n>9) n=[...n.toString()].reduce((a,b)=>a+ +b,0);
+      return n;
+    }
+    function group12(twoDigits){
+      return ((twoDigits-1)%12)+1;
+    }
 
-function parseHistory() {
-  const raw = document.getElementById("historyInput").value.trim();
-  if (!raw) return null;
-  const arr = raw.split(/[\s,]+/).map(x => x.trim()).filter(x => x.length > 0);
-  return arr.map(Number);
-}
+    function generateAll(digits, allowDup){
+      const max=Math.pow(10,digits);
+      const nums=[];
+      for(let i=0;i<max;i++){
+        if(!allowDup && hasDuplicateDigits(i,digits)) continue;
+        nums.push(i);
+      }
+      return nums;
+    }
 
-function hasDuplicateDigits(str) {
-  return new Set(str.split("")).size < str.length;
-}
+    function filterByHistory(candidates, history, digits){
+      if(history.length===0) return candidates;
+      const disallowedRootsFront=new Set(), disallowedRootsBack=new Set(), disallowedGroups=new Set(), disallowedNums=new Set();
+      history.forEach(num=>{
+        const str=padNumber(num,digits);
+        disallowedNums.add(str);
+        if(digits>=2){
+          const front=digitalRoot(parseInt(str.slice(0,2),10));
+          disallowedRootsFront.add(front);
+        }
+        if(digits>=2){
+          const back=digitalRoot(parseInt(str.slice(-2),10));
+          disallowedRootsBack.add(back);
+          disallowedGroups.add(group12(parseInt(str.slice(-2),10)));
+        }
+      });
+      return candidates.filter(num=>{
+        const str=padNumber(num,digits);
+        if(disallowedNums.has(str)) return false;
+        if(digits>=2){
+          const front=digitalRoot(parseInt(str.slice(0,2),10));
+          const back=digitalRoot(parseInt(str.slice(-2),10));
+          if(disallowedRootsFront.has(front)) return false;
+          if(disallowedRootsBack.has(back)) return false;
+          if(disallowedGroups.has(group12(parseInt(str.slice(-2),10)))) return false;
+        }
+        return true;
+      });
+    }
 
-function generatePrediksi(mode) {
-  const history = parseHistory();
-  if (!history || history.length === 0) {
-    alert("Masukkan histori angka terlebih dahulu!");
-    return;
-  }
+    function showResults(arr){
+      const container=document.getElementById('result');
+      container.innerHTML='';
+      arr.forEach(r=>{
+        const el=document.createElement('div');
+        el.className='chip'; el.textContent=r;
+        container.appendChild(el);
+      });
+    }
 
-  const lastNum = history[history.length - 1];
-  const lastStr = lastNum.toString().padStart(4,"0");
-  const lastDigits = lastStr.split("").map(Number);
+    function shuffle(array){
+      let a=[...array];
+      for(let i=a.length-1;i>0;i--){
+        const j=Math.floor(Math.random()*(i+1));
+        [a[i],a[j]]=[a[j],a[i]];
+      }
+      return a;
+    }
 
-  const jumlah = parseInt(document.getElementById("jumlahPrediksi").value);
+    // Tombol acak biasa
+    document.getElementById('btnNoDup').onclick=()=>{
+      const history=parseHistory(document.getElementById('history').value);
+      const digits=parseInt(document.getElementById('digits').value)||4;
+      const count=parseInt(document.getElementById('count').value)||10;
+      let candidates=generateAll(digits,false);
+      candidates=filterByHistory(candidates,history,digits);
+      candidates=shuffle(candidates).slice(0,count);
+      showResults(candidates.map(n=>padNumber(n,digits)));
+    };
+    document.getElementById('btnWithDup').onclick=()=>{
+      const history=parseHistory(document.getElementById('history').value);
+      const digits=parseInt(document.getElementById('digits').value)||4;
+      const count=parseInt(document.getElementById('count').value)||10;
+      let candidates=generateAll(digits,true);
+      candidates=filterByHistory(candidates,history,digits);
+      candidates=shuffle(candidates).slice(0,count);
+      showResults(candidates.map(n=>padNumber(n,digits)));
+    };
+    document.getElementById('btnAll').onclick=()=>{
+      const history=parseHistory(document.getElementById('history').value);
+      const digits=parseInt(document.getElementById('digits').value)||4;
+      const count=parseInt(document.getElementById('count').value)||10;
+      let candidates=generateAll(digits,true);
+      candidates=filterByHistory(candidates,history,digits);
+      candidates=shuffle(candidates).slice(0,count);
+      showResults(candidates.map(n=>padNumber(n,digits)));
+    };
 
-  // aturan berdasarkan histori
-  const lastHasDuplicate = hasDuplicateDigits(lastStr);
-  const lastFront = digitalRoot(parseInt(lastStr.slice(0,2)));
-  const lastBack = digitalRoot(parseInt(lastStr.slice(2,4)));
-  const lastBackKelompok = getKelompok(parseInt(lastStr.slice(2,4)));
+    // Tombol top prediksi
+    document.getElementById('btnTop').onclick=()=>{
+      const history=parseHistory(document.getElementById('history').value);
+      const digits=parseInt(document.getElementById('digits').value)||4;
+      let candidates=generateAll(digits,true);
+      candidates=filterByHistory(candidates,history,digits);
 
-  const lastEkor = lastDigits[3];
-  const forbidden = [lastEkor-2,lastEkor-1,lastEkor+1,lastEkor+2]
-    .filter(x => x>=0 && x<=9);
+      let limit=10;
+      if(digits===3) limit=100;
+      else if(digits===4) limit=1000;
 
-  let results = new Set();
-  const maxAttempts = 100000;
-
-  for (let attempt=0; attempt<maxAttempts && results.size<jumlah; attempt++) {
-    let num = Math.floor(Math.random()*10000);
-    let str = num.toString().padStart(4,"0");
-
-    if (str[0] === "0") continue;
-
-    const digits = str.split("").map(Number);
-
-    // aturan unik digit
-    if (lastHasDuplicate && (new Set(str).size < 4)) continue;
-
-    // aturan kembar
-    if (!lastHasDuplicate && mode==="tanpaKembar" && hasDuplicateDigits(str)) continue;
-    if (!lastHasDuplicate && mode==="denganKembar" && !hasDuplicateDigits(str)) continue;
-
-    // aturan digital root
-    const front = digitalRoot(parseInt(str.slice(0,2)));
-    const back = digitalRoot(parseInt(str.slice(2,4)));
-    if (front===lastFront || back===lastBack) continue;
-
-    // aturan kelompok
-    const kelompok = getKelompok(parseInt(str.slice(2,4)));
-    if (kelompok===lastBackKelompok) continue;
-
-    // aturan larangan di kop & ekor
-    if (forbidden.includes(digits[1]) || forbidden.includes(digits[3])) continue;
-
-    results.add(str);
-  }
-
-  document.getElementById("hasil").textContent = 
-    Array.from(results).join("\n") + 
-    "\n\nTotal valid: " + results.size;
-}
-</script>
+      candidates=candidates.slice(0,limit);
+      showResults(candidates.map(n=>padNumber(n,digits)));
+    };
+  </script>
 </body>
 </html>
