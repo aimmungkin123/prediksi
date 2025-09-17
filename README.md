@@ -3,146 +3,104 @@
 <head>
   <meta charset="UTF-8">
   <title>Aplikasi Prediksi Angka</title>
-  <style>
-    body { font-family: Arial, sans-serif; padding: 20px; background:#f7f7f7; }
-    h1 { font-size: 20px; margin-bottom: 10px; }
-    textarea, input { width: 100%; padding: 8px; margin: 6px 0; }
-    button { padding: 8px 14px; margin: 6px 4px 6px 0; cursor: pointer; }
-    .result { margin-top: 15px; padding: 10px; background: #fff; border: 1px solid #ddd; min-height: 40px; }
-    .chip { display:inline-block; margin:4px; padding:6px 10px; background:#eee; border-radius:6px; font-weight:bold; }
-    .info { margin-top:8px; font-size:13px; color:#444; }
-  </style>
 </head>
 <body>
-  <h1>Aplikasi Prediksi Angka (Sederhana)</h1>
+  <h2>Aplikasi Prediksi Angka</h2>
 
-  <label>Data historis (pisahkan dengan koma atau newline)</label>
-  <textarea id="history" rows="3" placeholder="Contoh: 1234, 5678, 9012"></textarea>
+  <label>Masukkan histori angka (pisahkan dengan koma atau spasi):</label><br>
+  <textarea id="historyInput" rows="4" cols="40"></textarea><br><br>
 
-  <label>Jumlah digit prediksi</label>
-  <input id="digits" type="number" value="4" min="1" max="10">
+  <label>Jumlah prediksi:</label>
+  <input type="number" id="jumlahPrediksi" value="20" min="1" max="1000"><br><br>
 
-  <label>Jumlah prediksi</label>
-  <input id="count" type="number" value="20" min="1" max="10000">
+  <button onclick="generatePrediksi('tanpaKembar')">Prediksi Tanpa Kembar</button>
+  <button onclick="generatePrediksi('denganKembar')">Prediksi Dengan Kembar</button>
+  <button onclick="generatePrediksi('gabungan')">Prediksi Gabungan</button>
 
-  <div>
-    <button id="btnNoDup">Prediksi Tanpa Angka Kembar</button>
-    <button id="btnAllowDup">Prediksi Dengan Angka Kembar</button>
-    <button id="btnBoth">Prediksi Semua (Gabungan)</button>
-  </div>
+  <h3>Hasil Prediksi:</h3>
+  <pre id="hasil"></pre>
 
-  <div>
-    <button id="copyBtn">Salin</button>
-    <button id="csvBtn">Download CSV</button>
-  </div>
+<script>
+function digitalRoot(n) {
+  while (n > 9) n = n.toString().split('').reduce((a,b)=>a+ +b,0);
+  return n;
+}
 
-  <h3>Hasil:</h3>
-  <div id="result" class="result"></div>
-  <div id="info" class="info"></div>
+function getKelompok(num) {
+  return ((num - 1) % 12) + 1;
+}
 
-  <script>
-    function uniqueDigits(numStr) {
-      return new Set(numStr).size === numStr.length;
-    }
+function parseHistory() {
+  const raw = document.getElementById("historyInput").value.trim();
+  if (!raw) return null;
+  const arr = raw.split(/[\s,]+/).map(x => x.trim()).filter(x => x.length > 0);
+  return arr.map(Number);
+}
 
-    function factorial(n) {
-      return n <= 1 ? 1 : n * factorial(n-1);
-    }
+function hasDuplicateDigits(str) {
+  return new Set(str.split("")).size < str.length;
+}
 
-    function randomNumberString(digits) {
-      let first = Math.floor(Math.random() * 9) + 1; // 1–9 (tidak nol)
-      let str = first.toString();
-      for (let i = 1; i < digits; i++) {
-        str += Math.floor(Math.random() * 10).toString();
-      }
-      return str;
-    }
+function generatePrediksi(mode) {
+  const history = parseHistory();
+  if (!history || history.length === 0) {
+    alert("Masukkan histori angka terlebih dahulu!");
+    return;
+  }
 
-    function generatePrediction(digits, allowDup, count) {
-      const results = new Set();
+  const lastNum = history[history.length - 1];
+  const lastStr = lastNum.toString().padStart(4,"0");
+  const lastDigits = lastStr.split("").map(Number);
 
-      let maxPossible;
-      if (allowDup) {
-        maxPossible = 9 * Math.pow(10, digits - 1); 
-      } else {
-        maxPossible = 9 * factorial(9) / factorial(10 - digits); 
-      }
+  const jumlah = parseInt(document.getElementById("jumlahPrediksi").value);
 
-      while(results.size < count && results.size < maxPossible) {
-        let num = randomNumberString(digits);
-        if(!allowDup && !uniqueDigits(num)) continue;
-        results.add(num);
-      }
-      return {arr: Array.from(results), max: maxPossible};
-    }
+  // aturan berdasarkan histori
+  const lastHasDuplicate = hasDuplicateDigits(lastStr);
+  const lastFront = digitalRoot(parseInt(lastStr.slice(0,2)));
+  const lastBack = digitalRoot(parseInt(lastStr.slice(2,4)));
+  const lastBackKelompok = getKelompok(parseInt(lastStr.slice(2,4)));
 
-    function showResults(arr, maxPossible, requested) {
-      const res = document.getElementById("result");
-      res.innerHTML = "";
-      arr.forEach(r=>{
-        const span=document.createElement("span");
-        span.className="chip";
-        span.textContent=r;
-        res.appendChild(span);
-      });
-      res.dataset.last=JSON.stringify(arr);
+  const lastEkor = lastDigits[3];
+  const forbidden = [lastEkor-2,lastEkor-1,lastEkor+1,lastEkor+2]
+    .filter(x => x>=0 && x<=9);
 
-      const info=document.getElementById("info");
-      if(arr.length < requested) {
-        info.textContent=`Jumlah hasil valid: ${arr.length} (maksimal ${maxPossible})`;
-      } else {
-        info.textContent=`Jumlah hasil valid: ${arr.length}`;
-      }
-    }
+  let results = new Set();
+  const maxAttempts = 100000;
 
-    // tombol prediksi tanpa kembar
-    document.getElementById("btnNoDup").onclick = ()=>{
-      const digits=parseInt(document.getElementById("digits").value)||4;
-      const cnt=parseInt(document.getElementById("count").value)||10;
-      const {arr,max}=generatePrediction(digits,false,cnt);
-      showResults(arr,max,cnt);
-    };
+  for (let attempt=0; attempt<maxAttempts && results.size<jumlah; attempt++) {
+    let num = Math.floor(Math.random()*10000);
+    let str = num.toString().padStart(4,"0");
 
-    // tombol prediksi dengan kembar
-    document.getElementById("btnAllowDup").onclick = ()=>{
-      const digits=parseInt(document.getElementById("digits").value)||4;
-      const cnt=parseInt(document.getElementById("count").value)||10;
-      const {arr,max}=generatePrediction(digits,true,cnt);
-      showResults(arr,max,cnt);
-    };
+    if (str[0] === "0") continue;
 
-    // tombol prediksi gabungan
-    document.getElementById("btnBoth").onclick = ()=>{
-      const digits=parseInt(document.getElementById("digits").value)||4;
-      const cnt=parseInt(document.getElementById("count").value)||10;
-      
-      const noDup=generatePrediction(digits,false,cnt*2); 
-      const withDup=generatePrediction(digits,true,cnt*2);
-      
-      const combined=new Set([...noDup.arr, ...withDup.arr]);
-      const arr=Array.from(combined).slice(0,cnt);
-      
-      const maxPossible=noDup.max + withDup.max; // gabungan
-      showResults(arr,maxPossible,cnt);
-    };
+    const digits = str.split("").map(Number);
 
-    document.getElementById("copyBtn").onclick = ()=>{
-      const res=document.getElementById("result");
-      const last=res.dataset.last?JSON.parse(res.dataset.last):[];
-      if(last.length===0){alert("Belum ada hasil.");return;}
-      navigator.clipboard.writeText(last.join(", ")).then(()=>alert("Hasil disalin"));
-    };
+    // aturan unik digit
+    if (lastHasDuplicate && (new Set(str).size < 4)) continue;
 
-    document.getElementById("csvBtn").onclick = ()=>{
-      const res=document.getElementById("result");
-      const last=res.dataset.last?JSON.parse(res.dataset.last):[];
-      if(last.length===0){alert("Belum ada hasil.");return;}
-      const csv="prediction\n"+last.join("\n");
-      const blob=new Blob([csv],{type:"text/csv"});
-      const url=URL.createObjectURL(blob);
-      const a=document.createElement("a"); a.href=url; a.download="prediksi.csv";
-      document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
-    };
-  </script>
+    // aturan kembar
+    if (!lastHasDuplicate && mode==="tanpaKembar" && hasDuplicateDigits(str)) continue;
+    if (!lastHasDuplicate && mode==="denganKembar" && !hasDuplicateDigits(str)) continue;
+
+    // aturan digital root
+    const front = digitalRoot(parseInt(str.slice(0,2)));
+    const back = digitalRoot(parseInt(str.slice(2,4)));
+    if (front===lastFront || back===lastBack) continue;
+
+    // aturan kelompok
+    const kelompok = getKelompok(parseInt(str.slice(2,4)));
+    if (kelompok===lastBackKelompok) continue;
+
+    // aturan larangan di kop & ekor
+    if (forbidden.includes(digits[1]) || forbidden.includes(digits[3])) continue;
+
+    results.add(str);
+  }
+
+  document.getElementById("hasil").textContent = 
+    Array.from(results).join("\n") + 
+    "\n\nTotal valid: " + results.size;
+}
+</script>
 </body>
 </html>
